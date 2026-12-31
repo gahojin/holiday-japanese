@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
+import { CALCULATED_LAST_YEAR, calculateHolidays } from './future_holidays.js'
 
 type HolidayDate = [number, number]
 
@@ -16,11 +17,19 @@ const toEpochDay = (date: string): number => {
 const text = fs.readFileSync(path.join(import.meta.dirname, '../dataset/holidays_detailed.yml'), 'utf-8')
 const dataset: { [date: string]: { date: string; name: string; name_en: string } } = parse(text.toString())
 
+// データセットの最終年より後の祝日は、現行法に基づく計算で補う
+const datasetHolidays = Object.values(dataset)
+const datasetLastYear = Math.max(...datasetHolidays.map(({ date }) => Number(date?.slice(0, 4) ?? 0)))
+const calculatedHolidays: typeof datasetHolidays = []
+for (let year = datasetLastYear + 1; year <= CALCULATED_LAST_YEAR; year++) {
+  calculatedHolidays.push(...calculateHolidays(year))
+}
+
 // 祝日名を集約する
 const tmpHolidaysData: HolidayDate[] = []
 const nameToIndexMap = new Map<string, number>()
 const holidayNames: string[] = []
-for (const info of Object.values(dataset)) {
+for (const info of [...datasetHolidays, ...calculatedHolidays]) {
   const date = info.date
   const nameJa = info.name
   const nameEn = info.name_en
@@ -70,7 +79,7 @@ for (const [day, index] of tmpHolidaysData) {
   rawHolidaysData.push(index)
 }
 
-const code = `// Generated from holidays_detailed.yml
+const code = `// Generated from holidays_detailed.yml (〜${datasetLastYear}年) and scripts/future_holidays.ts (${datasetLastYear + 1}年〜${CALCULATED_LAST_YEAR}年)
 import { decodeHolidays } from './utils.js'
 
 const EPOCH_DAY_MAX = ${tmpHolidaysData[tmpHolidaysData.length - 1][0]}
@@ -86,7 +95,7 @@ export { EPOCH_DAY_MAX, HOLIDAYS_LENGTH, HOLIDAYS_HIGH, names, holidays }
 `
 fs.writeFileSync(path.join(import.meta.dirname, '../src/holidays.ts'), code)
 
-const testCode = `// Generated from holidays_detailed.yml
+const testCode = `// Generated from holidays_detailed.yml (〜${datasetLastYear}年) and scripts/future_holidays.ts (${datasetLastYear + 1}年〜${CALCULATED_LAST_YEAR}年)
 
 const encodedHolidays: string = '${buffer.toString('base64')}'
 const rawHolidays: number[] = ${JSON.stringify(rawHolidaysData)}

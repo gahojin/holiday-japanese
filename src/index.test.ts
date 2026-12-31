@@ -103,6 +103,21 @@ describe.each(scenarios)('isHoliday', ({ name, timezone, systemTimeUtc }) => {
     expect(isHoliday(new Date(3000, 0, 1))).toBe(false)
   })
 
+  it('データセットより後の年 (計算した祝日)', () => {
+    expect(isHoliday(new Date(2050, 11, 31))).toBe(false)
+    expect(isHoliday(new Date(2051, 0, 1))).toBe(true)
+    expect(isHoliday(new Date(2051, 0, 1, 23, 59, 59, 999))).toBe(true)
+    // 元日が日曜日のため振替休日
+    expect(isHoliday(new Date(2051, 0, 2))).toBe(true)
+    // 平日
+    expect(isHoliday(new Date(2051, 0, 3))).toBe(false)
+
+    // 最終年
+    expect(isHoliday(new Date(2099, 10, 23))).toBe(true)
+    expect(isHoliday(new Date(2099, 11, 31))).toBe(false)
+    expect(isHoliday(new Date(2100, 0, 1))).toBe(false)
+  })
+
   it('不正データ', () => {
     expect(isHoliday(new Date('invalid'))).toBe(false)
   })
@@ -147,6 +162,26 @@ describe.each(scenarios)('between', ({ name, timezone, systemTimeUtc }) => {
     expect(between(new Date(3000, 0, 1), new Date(3000, 2, 10))).toHaveLength(0)
   })
 
+  it(`${name}: データセットより後の年 (計算した祝日)`, () => {
+    const newYearsDay = { date: new Date(2051, 0, 1), nameJa: '元日', nameEn: `New Year's Day` }
+    // データセットの最終年をまたぐ期間
+    expect(between(new Date(2050, 10, 23), new Date(2051, 0, 1))).toEqual([
+      { date: new Date(2050, 10, 23), nameJa: '勤労感謝の日', nameEn: 'Labor Thanksgiving Day' },
+      newYearsDay,
+    ])
+    expect(between(new Date(2051, 0, 1), new Date(2051, 0, 1))).toEqual([newYearsDay])
+    expect(between(new Date(2050, 11, 1), new Date(2050, 11, 31))).toHaveLength(0)
+    // 元日が日曜日のため振替休日
+    expect(between(new Date(2051, 0, 2), new Date(2051, 0, 8))).toEqual([
+      { date: new Date(2051, 0, 2), nameJa: '元日 振替休日', nameEn: 'Holiday in lieu' },
+    ])
+    expect(between(new Date(2051, 0, 3), new Date(2051, 0, 8))).toHaveLength(0)
+
+    // 最終年の境界
+    expect(between(new Date(2099, 10, 23), new Date(2100, 11, 31))).toHaveLength(1)
+    expect(between(new Date(2100, 0, 1), new Date(2100, 11, 31))).toHaveLength(0)
+  })
+
   it('不正データ', () => {
     expect(between(new Date('invalid'), new Date(2025, 0, 31))).toHaveLength(0)
     expect(between(new Date(1970, 0, 1), new Date('invalid'))).toHaveLength(0)
@@ -178,6 +213,18 @@ describe.each(scenarios)('between', ({ name, timezone, systemTimeUtc }) => {
       })
       expect(thisLibrary).toEqual(japaneseHolidays)
       expect(thisLibrary).toEqual(holidayJp)
+    }
+  })
+
+  it(`${name}: 計算した祝日の他ライブラリとの互換性チェック`, () => {
+    for (let year = 2051; year <= 2099; year++) {
+      const thisLibrary = between(new Date(year, 0, 1), new Date(year, 11, 31)).map(({ date, nameJa }) => ({
+        month: date.getMonth() + 1,
+        date: date.getDate(),
+        name: HOLIDAY_IN_LIEU_PATTERN.test(nameJa) ? '振替休日' : nameJa,
+      }))
+      const japaneseHolidays = getHolidaysOf(year).map(({ month, date, name }) => ({ month, date, name: name === '国民の休日' ? '休日' : name }))
+      expect(thisLibrary).toEqual(japaneseHolidays)
     }
   })
 })
